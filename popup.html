@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X 中文转英文助手</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="title-row">
+        <span class="badge">X</span>
+        <h1>中文转英文助手</h1>
+      </div>
+      <p class="subtitle">在 X 发帖/回复框内一键将中文译为地道英文</p>
+    </header>
+
+    <form id="settings-form" class="form">
+      <div class="field">
+        <label for="preset">模型服务预设</label>
+        <select id="preset">
+          <option value="deepseek">DeepSeek (推荐，性价比高)</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini (OpenAI 兼容接口)</option>
+          <option value="custom">自定义 (OpenAI 兼容)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="apiBaseUrl">API Base URL</label>
+        <input
+          id="apiBaseUrl"
+          type="text"
+          placeholder="https://api.deepseek.com/v1"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="apiKey">API Key</label>
+        <div class="input-with-btn">
+          <input
+            id="apiKey"
+            type="password"
+            placeholder="sk-..."
+            autocomplete="off"
+          />
+          <button type="button" id="toggleKey" class="icon-btn" title="显示/隐藏 Key">显示</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="model">模型名称 (Model)</label>
+        <input
+          id="model"
+          type="text"
+          placeholder="deepseek-chat"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="tone">推文语气风格</label>
+        <select id="tone">
+          <option value="casual">地道口语 (自然真实，适合日常发推)</option>
+          <option value="professional">专业简洁 (适合观点输出/产品发布)</option>
+          <option value="tech">极客技术 (Tech/Builder 社区风格)</option>
+          <option value="witty">幽默风趣 (轻松俏皮)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="customInstruction">附加要求（可选）</label>
+        <textarea
+          id="customInstruction"
+          rows="2"
+          placeholder="例如：尽量简短、不要用感叹号、保留某些专有名词..."
+        ></textarea>
+      </div>
+
+      <div class="checkbox-field">
+        <label class="checkbox-label">
+          <input id="enableShortcut" type="checkbox" checked />
+          <span>启用快捷键翻译（<code>Alt+E</code> 或 <code>Ctrl/Cmd+Shift+E</code>）</span>
+        </label>
+      </div>
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+
+      <div class="actions">
+        <button type="button" id="testBtn" class="btn btn-secondary">测试连接</button>
+        <button type="submit" id="saveBtn" class="btn btn-primary">保存设置</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+const DEFAULT_CONFIG = {
+  preset: 'deepseek',
+  apiBaseUrl: 'https://api.deepseek.com/v1',
+  apiKey: '',
+  model: 'deepseek-chat',
+  tone: 'casual',
+  customInstruction: '',
+  enableShortcut: true
+};
+
+const TONE_INSTRUCTIONS = {
+  casual: 'Use a natural, conversational, and idiomatic tone that sounds like a real person posting on X (Twitter). Keep it engaging and concise.',
+  professional: 'Use a clear, polished, and professional tone suitable for thought leadership or business updates on X (Twitter).',
+  tech: 'Use a crisp, builder/developer-friendly tone common in tech Twitter (X). Keep technical terms accurate and concise.',
+  witty: 'Use a clever, slightly witty, and engaging social-media tone while staying faithful to the original meaning.'
+};
+
+function normalizeChatCompletionsUrl(baseUrl) {
+  const trimmed = (baseUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return 'https://api.openai.com/v1/chat/completions';
+  }
+  if (trimmed.endsWith('/chat/completions')) {
+    return trimmed;
+  }
+  return `${trimmed}/chat/completions`;
+}
+
+function buildSystemPrompt(config, fieldType = 'post') {
+  const toneGuide = TONE_INSTRUCTIONS[config.tone] || TONE_INSTRUCTIONS.casual;
+  const extra = (config.customInstruction || '').trim();
+
+  if (fieldType === 'displayName') {
+    return [
+      'You are translating a user display name for an X (Twitter) profile into English.',
+      'Rules:',
+      '1. Output ONLY the translated/romanized English display name. No quotes, no explanations.',
+      '2. If it is a Chinese personal name, romanize it naturally (e.g. "安汉生" -> "Hansheng An" or "An Hansheng"); if it contains descriptive words or nicknames, translate them naturally and concisely.',
+      extra ? `3. Additional user preference: ${extra}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (fieldType === 'bio') {
+    return [
+      'You are translating an X (Twitter) profile bio into natural, concise English.',
+      toneGuide,
+      'Rules:',
+      '1. Output ONLY the translated English bio. No quotes, no explanations.',
+      '2. Keep it punchy and idiomatic for a Twitter/X bio (e.g. "普通程序员，AI使用者。" -> "Just a regular programmer & AI user.").',
+      '3. Preserve all @mentions, #hashtags, URLs, emojis, and line breaks.',
+      extra ? `4. Additional user preference: ${extra}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (fieldType === 'location') {
+    return [
+      'You are translating a location field for an X (Twitter) profile into standard English.',
+      'Output ONLY the English location name (e.g. "北京" -> "Beijing", "中国上海" -> "Shanghai, China"). No quotes or explanations.'
+    ].join('\n');
+  }
+
+  return [
+    'You are an expert translator specializing in translating Chinese social media posts into natural English for X (Twitter).',
+    toneGuide,
+    'Rules:',
+    '1. Output ONLY the translated English text. Do not include explanations, quotation marks around the whole post, or prefixes like "Translation:".',
+    '2. Preserve all @mentions, #hashtags, URLs, cashtags ($TICKER), emojis, and intentional line breaks/paragraph structure.',
+    '3. Keep the post concise and punchy so it fits naturally on X.',
+    extra ? `4. Additional user preference: ${extra}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function getConfig() {
+  const stored = await chrome.storage.local.get('xZh2EnConfig');
+  return { ...DEFAULT_CONFIG, ...(stored.xZh2EnConfig || {}) };
+}
+
+async function callLlmTranslate(text, overrideConfig = null, fieldType = 'post') {
+  const config = overrideConfig ? { ...DEFAULT_CONFIG, ...overrideConfig } : await getConfig();
+
+  if (!config.apiKey || !config.apiKey.trim()) {
+    throw new Error('请先点击浏览器右上角的插件图标，配置 API Key。');
+  }
+
+  const endpoint = normalizeChatCompletionsUrl(config.apiBaseUrl);
+  const model = (config.model || '').trim() || 'gpt-4o-mini';
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${config.apiKey.trim()}`
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      messages: [
+        { role: 'system', content: buildSystemPrompt(config, fieldType) },
+        { role: 'user', content: text }
+      ]
+    })
+  });
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // 忽略非 JSON 响应体，下面统一按状态码报错
+  }
+
+  if (!response.ok) {
+    const apiMsg = data?.error?.message || data?.message || `HTTP ${response.status}`;
+    throw new Error(`翻译请求失败：${apiMsg}`);
+  }
+
+  const translated = data?.choices?.[0]?.message?.content?.trim();
+  if (!translated) {
+    throw new Error('大模型未返回有效翻译内容，请检查模型名称或接口返回格式。');
+  }
+
+  return translated;
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'TRANSLATE') {
+    callLlmTranslate(message.text, null, message.fieldType || 'post')
+      .then((translatedText) => {
+        sendResponse({ ok: true, translatedText });
+      })
+      .catch((error) => {
+        sendResponse({ ok: false, error: error.message || '未知错误' });
+      });
+    return true;
+  }
+
+  if (message?.type === 'TEST_CONNECTION') {
+    callLlmTranslate('今天天气不错，准备写点新代码。', message.config)
+      .then((translatedText) => {
+        sendResponse({ ok: true, translatedText });
+      })
+      .catch((error) => {
+        sendResponse({ ok: false, error: error.message || '连接测试失败' });
+      });
+    return true;
+  }
+
+  return false;
+});
