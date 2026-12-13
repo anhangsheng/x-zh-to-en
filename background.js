@@ -1,12 +1,6 @@
-const DEFAULT_CONFIG = {
-  preset: 'deepseek',
-  apiBaseUrl: 'https://api.deepseek.com/v1',
-  apiKey: '',
-  model: 'deepseek-chat',
-  tone: 'casual',
-  customInstruction: '',
-  enableShortcut: true
-};
+importScripts('config.js');
+
+const { normalizeConfig, getActiveProfile } = globalThis.XZh2EnConfig;
 
 const TONE_INSTRUCTIONS = {
   casual: 'Use a natural, conversational, and idiomatic tone that sounds like a real person posting on X (Twitter). Keep it engaging and concise.',
@@ -78,24 +72,65 @@ function buildSystemPrompt(config, fieldType = 'post') {
 
 async function getConfig() {
   const stored = await chrome.storage.local.get('xZh2EnConfig');
-  return { ...DEFAULT_CONFIG, ...(stored.xZh2EnConfig || {}) };
+  return normalizeConfig(stored.xZh2EnConfig);
+}
+
+async function resolveRuntimeConfig(overrideConfig = null) {
+  const storedConfig = await getConfig();
+  if (!overrideConfig || typeof overrideConfig !== 'object') {
+    const active = getActiveProfile(storedConfig);
+    return {
+      apiBaseUrl: active.apiBaseUrl,
+      apiKey: active.apiKey,
+      model: active.model,
+      tone: storedConfig.tone,
+      customInstruction: storedConfig.customInstruction
+    };
+  }
+
+  if (Array.isArray(overrideConfig.profiles)) {
+    const normalized = normalizeConfig(overrideConfig);
+    const active = getActiveProfile(normalized);
+    return {
+      apiBaseUrl: active.apiBaseUrl,
+      apiKey: active.apiKey,
+      model: active.model,
+      tone: normalized.tone,
+      customInstruction: normalized.customInstruction
+    };
+  }
+
+  return {
+    apiBaseUrl: (overrideConfig.apiBaseUrl || '').trim(),
+    apiKey: (overrideConfig.apiKey || '').trim(),
+    model: (overrideConfig.model || '').trim(),
+    tone: overrideConfig.tone || storedConfig.tone,
+    customInstruction:
+      typeof overrideConfig.customInstruction === 'string'
+        ? overrideConfig.customInstruction
+        : storedConfig.customInstruction
+  };
 }
 
 async function callLlmTranslate(text, overrideConfig = null, fieldType = 'post') {
-  const config = overrideConfig ? { ...DEFAULT_CONFIG, ...overrideConfig } : await getConfig();
+  const config = await resolveRuntimeConfig(overrideConfig);
 
-  if (!config.apiKey || !config.apiKey.trim()) {
-    throw new Error('请先点击浏览器右上角的插件图标，配置 API Key。');
+  if (!config.apiKey) {
+    throw new Error('请先点击浏览器右上角的插件图标，为当前模型配置 API Key。');
+  }
+
+  if (!config.apiBaseUrl) {
+    throw new Error('当前模型未配置 API Base URL，请检查模型配置。');
   }
 
   const endpoint = normalizeChatCompletionsUrl(config.apiBaseUrl);
-  const model = (config.model || '').trim() || 'gpt-4o-mini';
+  const model = config.model || 'gpt-4o-mini';
 
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.apiKey.trim()}`
+      'Authorization': `Bearer ${config.apiKey}`
     },
     body: JSON.stringify({
       model,
