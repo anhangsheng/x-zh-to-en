@@ -271,10 +271,13 @@
 
   function findToolbarForEditor(editor) {
     let node = editor.parentElement;
-    for (let i = 0; i < 12 && node; i++) {
+    for (let i = 0; i < 24 && node && node !== document.body; i++) {
       const toolbar = node.querySelector(TOOLBAR_SELECTOR);
       if (toolbar) {
         return toolbar;
+      }
+      if (node.getAttribute('role') === 'dialog') {
+        break;
       }
       node = node.parentElement;
     }
@@ -419,25 +422,51 @@
     return group;
   }
 
+  function mountGroupToToolbar(toolbar, group) {
+    if (toolbar.querySelector('.x-zh2en-group')) {
+      return false;
+    }
+    const scrollList = toolbar.querySelector('[data-testid="ScrollSnap-List"]');
+    if (scrollList && scrollList.parentElement) {
+      scrollList.parentElement.insertAdjacentElement('afterend', group);
+    } else {
+      toolbar.appendChild(group);
+    }
+    return true;
+  }
+
   function attachToPostEditor(editor) {
-    if (editorStateMap.has(editor)) {
+    const existingState = editorStateMap.get(editor);
+    if (existingState) {
+      if (existingState.pendingToolbar && existingState.group) {
+        const toolbar = findToolbarForEditor(editor);
+        if (toolbar) {
+          if (mountGroupToToolbar(toolbar, existingState.group)) {
+            existingState.fallbackEl?.remove();
+            existingState.pendingToolbar = false;
+            existingState.fallbackEl = null;
+          }
+        }
+      }
       return;
     }
 
     const group = createActionGroup(editor, false);
+    const state = editorStateMap.get(editor);
     const toolbar = findToolbarForEditor(editor);
-    if (toolbar && !toolbar.querySelector('.x-zh2en-group')) {
-      const scrollList = toolbar.querySelector('[data-testid="ScrollSnap-List"]');
-      if (scrollList && scrollList.parentElement) {
-        scrollList.parentElement.insertAdjacentElement('afterend', group);
-      } else {
-        toolbar.appendChild(group);
-      }
-    } else if (!toolbar) {
+    if (toolbar) {
+      mountGroupToToolbar(toolbar, group);
+    } else {
       const fallback = document.createElement('div');
       fallback.className = 'x-zh2en-fallback-bar';
       fallback.appendChild(group);
-      editor.parentElement?.appendChild(fallback);
+      const container = editor.closest('[data-testid$="_label"]')?.parentElement || editor.parentElement;
+      container?.appendChild(fallback);
+      if (state) {
+        state.pendingToolbar = true;
+        state.group = group;
+        state.fallbackEl = fallback;
+      }
     }
   }
 
