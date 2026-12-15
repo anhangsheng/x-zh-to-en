@@ -3,6 +3,7 @@ const {
   TONE_OPTIONS,
   getPreset,
   createProfileId,
+  loadConfig,
   normalizeConfig,
   getActiveProfile
 } = globalThis.XZh2EnConfig;
@@ -459,16 +460,20 @@ function closeEditor() {
   renderHome();
 }
 
+els.homeView.inert = true;
 document.addEventListener('DOMContentLoaded', async () => {
-  const res = await chrome.storage.local.get('xZh2EnConfig');
-  appConfig = normalizeConfig(res.xZh2EnConfig);
-
-  // 如果是从旧版本迁移而来，顺便回写标准化的 v2 配置结构
-  if (!res.xZh2EnConfig || res.xZh2EnConfig.version !== 2) {
-    await persistConfig();
+  try {
+    const stored = await loadConfig();
+    appConfig = normalizeConfig(stored);
+    if (stored && stored.version !== 2) {
+      await persistConfig();
+    }
+    renderHome();
+    els.homeView.inert = false;
+  } catch {
+    els.activePillText.textContent = '读取失败';
+    setStatus(els.homeStatus, '暂时无法读取配置，请重新打开插件。原配置未被覆盖。', 'error');
   }
-
-  renderHome();
 });
 
 els.addProfileBtn.addEventListener('click', () => {

@@ -185,6 +185,38 @@
     };
   }
 
+  // 扩展自身的 IndexedDB 只保留最近一次保存的配置，不同步到浏览器账号。
+  function accessBackup(config) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('xZh2En', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('settings');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('settings', config ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('settings');
+        const request = config ? store.put(config, 'latest') : store.get('latest');
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }
+
+  async function loadConfig() {
+    const { xZh2EnConfig: stored } = await chrome.storage.local.get('xZh2EnConfig');
+    if (stored) return stored;
+
+    const backup = await accessBackup();
+    if (!backup) return null;
+
+    // 读取备份期间其他窗口可能刚保存过配置。
+    const latest = await chrome.storage.local.get('xZh2EnConfig');
+    if (latest.xZh2EnConfig) return latest.xZh2EnConfig;
+    await chrome.storage.local.set({ xZh2EnConfig: backup });
+    return backup;
+  }
+
   function getActiveProfile(config) {
     const normalized = normalizeConfig(config);
     return (
@@ -199,6 +231,8 @@
     getPreset,
     createProfileId,
     createProfileFromPreset,
+    loadConfig,
+    saveBackup: accessBackup,
     normalizeConfig,
     getActiveProfile
   };

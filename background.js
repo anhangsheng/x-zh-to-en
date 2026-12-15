@@ -1,6 +1,23 @@
 importScripts('config.js');
 
-const { normalizeConfig, getActiveProfile } = globalThis.XZh2EnConfig;
+const { normalizeConfig, getActiveProfile, loadConfig, saveBackup } = globalThis.XZh2EnConfig;
+
+// 在后台更新备份，关闭弹窗不会中断写入。首次升级时也要备份已有配置。
+chrome.storage.onChanged.addListener((changes, area) => {
+  const config = changes.xZh2EnConfig?.newValue;
+  if (area === 'local' && config) {
+    saveBackup(config).catch(() => console.warn('本地配置备份失败'));
+  }
+});
+
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const config = await loadConfig();
+    if (config) await saveBackup(config);
+  } catch {
+    console.warn('无法初始化本地配置备份');
+  }
+});
 
 const TONE_INSTRUCTIONS = {
   casual: 'Use a natural, conversational, and idiomatic tone that sounds like a real person posting on X (Twitter). Keep it engaging and concise.',
@@ -71,8 +88,7 @@ function buildSystemPrompt(config, fieldType = 'post') {
 }
 
 async function getConfig() {
-  const stored = await chrome.storage.local.get('xZh2EnConfig');
-  return normalizeConfig(stored.xZh2EnConfig);
+  return normalizeConfig(await loadConfig());
 }
 
 async function resolveRuntimeConfig(overrideConfig = null) {
