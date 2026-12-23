@@ -411,11 +411,19 @@ function applyPresetSelection(providerId) {
   setStatus(els.editorStatus, '');
 }
 
+function updateKeyVisibilityUI(visible) {
+  els.apiKey.type = visible ? 'text' : 'password';
+  els.toggleKeyBtn.classList.toggle('is-visible', visible);
+  els.toggleKeyBtn.setAttribute('aria-pressed', String(visible));
+  const label = visible ? '隐藏 API Key' : '显示 API Key';
+  els.toggleKeyBtn.title = label;
+  els.toggleKeyBtn.setAttribute('aria-label', label);
+}
+
 function openEditor(profileId = null) {
   editingProfileId = profileId;
   setStatus(els.editorStatus, '');
-  els.apiKey.type = 'password';
-  els.toggleKeyBtn.textContent = '显示';
+  updateKeyVisibilityUI(false);
 
   if (profileId) {
     const target = appConfig.profiles.find((p) => p.id === profileId);
@@ -485,9 +493,7 @@ els.backBtn.addEventListener('click', () => {
 });
 
 els.toggleKeyBtn.addEventListener('click', () => {
-  const isPassword = els.apiKey.type === 'password';
-  els.apiKey.type = isPassword ? 'text' : 'password';
-  els.toggleKeyBtn.textContent = isPassword ? '隐藏' : '显示';
+  updateKeyVisibilityUI(els.apiKey.type === 'password');
 });
 
 els.modelInput.addEventListener('input', () => {
